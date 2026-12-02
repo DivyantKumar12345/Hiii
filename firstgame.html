@@ -1,0 +1,680 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACTION ARENA 3D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d18;color:white;font-family:Arial;overflow:hidden}
+button,input{font:inherit}
+button{border:0;border-radius:9px;padding:11px 15px;background:#ffbd24;color:#171717;font-weight:bold;cursor:pointer}
+.screen{display:none;position:fixed;inset:0}
+.screen.active{display:flex}
+.panel{width:min(95%,520px);background:#101c2c;border:1px solid #40546c;border-radius:18px;padding:22px;box-shadow:0 15px 50px #0009;text-align:center}
+.gold{color:#ffca35}
+input{width:100%;padding:12px;border-radius:8px;border:1px solid #52657d;background:#07111e;color:white;margin:8px 0}
+.row{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}
+.info{background:#17283c;border-radius:10px;padding:10px;margin:8px 0}
+.small{font-size:12px;color:#b9c8d8}
+#loading{background:linear-gradient(140deg,#071322,#182d4d);align-items:center;justify-content:center;flex-direction:column;z-index:30}
+#loading h1{font-size:40px;color:#ffc52d}
+.loadbar{width:min(80%,360px);height:13px;background:#34445a;border-radius:20px;overflow:hidden}
+#loadFill,#gameLoadFill{height:100%;width:0;background:#ffc52d;transition:width .15s}
+#loadPercent,#gameLoadPercent{margin:12px}
+#lobby{background:radial-gradient(circle at top,#28466d,#080d18 70%);align-items:center;justify-content:center;overflow:auto;padding:20px}
+#game{background:#101827}
+#three{position:absolute;inset:0}
+#three canvas{display:block;width:100%;height:100%;cursor:crosshair}
+body.pointerLocked,#game.pointerLocked{cursor:none!important}
+body.pointerLocked *{cursor:none!important}
+#gameLoading{position:absolute;inset:0;background:linear-gradient(140deg,#071322,#182d4d);z-index:15;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:20px}
+#gameLoading h2{color:#ffca35;font-size:32px}
+#gameError{display:none;color:#ffaaaa;max-width:360px;line-height:1.5}
+#retryBtn{display:none;margin-top:15px}
+#hud{position:absolute;inset:0;pointer-events:none}
+#topHud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.hudbox{background:#07111dcc;border:1px solid #65758a;border-radius:9px;padding:8px 12px}
+#healthOuter{width:150px;height:12px;background:#4b1820;border-radius:10px;overflow:hidden;margin-top:5px}
+#healthFill{height:100%;width:100%;background:#36df6c}
+#aimDot{position:absolute;left:50%;top:50%;width:5px;height:5px;background:white;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 5px #000;pointer-events:none}
+#bottomHud{position:absolute;bottom:12px;left:0;right:0;display:flex;justify-content:center;gap:6px;flex-wrap:wrap;pointer-events:auto}
+.weaponBtn{background:#18283d;color:white;border:1px solid #71839a;padding:9px}
+.weaponBtn.selected{border:2px solid #ffca35;color:#ffca35}
+#mobileControls{position:absolute;bottom:90px;left:12px;right:12px;display:none;justify-content:space-between;pointer-events:auto}
+.pad{display:grid;grid-template-columns:repeat(3,42px);gap:4px}
+.pad button,.actions button{background:#172b43dd;color:white;border:1px solid #91a5bc;padding:12px 5px}
+.actions{display:flex;gap:7px;align-items:end}
+#scope{display:none;position:absolute;inset:0;border:24px solid #111;border-radius:50%;outline:5px solid #ddd;background:#0002;pointer-events:none}
+#scope:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:#fff9}
+#scope:before{content:"";position:absolute;top:50%;left:0;right:0;height:2px;background:#fff9}
+#lockHint{position:absolute;left:50%;top:62%;transform:translateX(-50%);background:#07111ddd;border:1px solid #8295aa;border-radius:10px;padding:12px 16px;pointer-events:none;text-align:center}
+#victory{align-items:center;justify-content:center;background:#06101def;z-index:20;text-align:center;padding:20px}
+#victory h1{font-size:clamp(38px,9vw,70px);color:#ffca35;margin:4px}
+#victory h2{font-size:clamp(27px,6vw,45px)}
+#victoryEmote{font-size:65px;margin:15px}
+#victoryText{font-size:25px;color:#ffdb64;margin:10px}
+#shop{position:absolute;inset:0;background:#06101df2;z-index:25;display:none;align-items:center;justify-content:center;padding:15px}
+#shop .panel{max-height:85vh;overflow:auto}
+.gunItem{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#1a2a3d;padding:10px;margin:7px 0;border-radius:8px}
+#emoteList button{margin:4px;background:#243a54;color:white}
+#emoteList button.selected{outline:2px solid #ffca35}
+#nameStatus{min-height:18px;color:#ffda70;font-size:13px}
+@media(max-width:700px){
+ #mobileControls{display:flex}
+ #bottomHud{bottom:155px}
+ #topHud{font-size:12px}
+ .hudbox{padding:6px}
+ #lockHint{top:55%}
+}
+</style>
+</head>
+<body>
+
+<div id="loading" class="screen active">
+<h1>ACTION ARENA</h1>
+<p>Preparing Lobby...</p>
+<div class="loadbar"><div id="loadFill"></div></div>
+<div id="loadPercent">0%</div>
+</div>
+
+<div id="lobby" class="screen">
+<div class="panel">
+<h1 class="gold">ACTION ARENA 3D</h1>
+<div class="info">🪙 Gold Coins: <b id="lobbyCoins">0</b></div>
+<div class="info">👤 Player: <b id="shownName">Player</b></div>
+<input id="nameInput" maxlength="16" placeholder="Enter your player name">
+<div class="row">
+<button id="changeNameBtn">CHANGE NAME</button>
+<span class="small">Free cards: <b id="nameCards">3</b></span>
+</div>
+<div id="nameStatus"></div>
+<div class="info">Choose your victory emote</div>
+<div id="emoteList" class="row"></div>
+<div class="info">Selected: <b id="selectedEmote">🏆 Victory</b></div>
+<div class="row">
+<button id="shopOpen">GUN SHOP</button>
+<button id="playBtn">PLAY GAME</button>
+</div>
+<p class="small">Arrow Keys = Move · Mouse = Look/Shoot · Space = Shoot · 0 = Jump</p>
+</div>
+</div>
+
+<div id="game" class="screen">
+<div id="three"></div>
+<div id="gameLoading">
+<h2 id="gameLoadTitle">LOADING GAME...</h2>
+<p id="gameLoadMessage">Preparing 3D Arena</p>
+<div class="loadbar"><div id="gameLoadFill"></div></div>
+<div id="gameLoadPercent">0%</div>
+<div id="gameError"></div>
+<button id="retryBtn">BACK TO LOBBY</button>
+</div>
+<div id="hud">
+<div id="topHud">
+<div class="hudbox">👤 <span id="gameName">Player</span></div>
+<div class="hudbox">SCORE: <b id="scoreText">0</b></div>
+<div class="hudbox">🪙 <b id="gameCoins">0</b></div>
+<div class="hudbox"><div id="healthOuter"><div id="healthFill"></div></div><span id="healthValue">100</span></div>
+<div class="hudbox"><button id="shopGameBtn">SHOP</button></div>
+</div>
+<div id="aimDot"></div>
+<div id="scope"></div>
+<div id="lockHint">CLICK TO LOCK MOUSE<br><small>ESC = Release mouse</small></div>
+<div id="bottomHud"></div>
+<div id="mobileControls">
+<div class="pad">
+<span></span><button data-key="ArrowUp">▲</button><span></span>
+<button data-key="ArrowLeft">◀</button><button data-key="ArrowDown">▼</button><button data-key="ArrowRight">▶</button>
+</div>
+<div class="actions">
+<button id="mobileJump">JUMP</button>
+<button id="mobileShoot">FIRE</button>
+<button id="cameraBtn">CAM</button>
+</div>
+</div>
+</div>
+</div>
+
+<div id="victory" class="screen">
+<div class="panel">
+<h1>BOOYAH!!</h1>
+<h2>VICTORY</h2>
+<div id="victoryEmote">🏆</div>
+<div id="victoryText">🏆 Victory!</div>
+<p>Match Score: <b id="finalScore">500</b></p>
+<p>Coins Earned: <b class="gold" id="earnedCoins">500</b> 🪙</p>
+<button id="backBtn">← BACK TO LOBBY</button>
+</div>
+</div>
+
+<div id="shop">
+<div class="panel">
+<h2 class="gold">GUN SHOP</h2>
+<p>Coins: 🪙 <b id="shopCoins">0</b></p>
+<div id="shopItems"></div>
+<button id="shopClose">CLOSE</button>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const SAVE_KEY="actionArenaFullSaveV2";
+const defaults={
+ name:"Player",coins:0,nameCards:3,
+ selectedEmote:"🏆 Victory",
+ owned:["Pistol"],equipped:"Pistol",bestScore:0
+};
+let saved={...defaults};
+try{
+ const data=localStorage.getItem(SAVE_KEY);
+ if(data)saved={...defaults,...JSON.parse(data)};
+}catch(e){}
+function save(){
+ try{localStorage.setItem(SAVE_KEY,JSON.stringify(saved))}catch(e){}
+}
+const $=id=>document.getElementById(id);
+function showScreen(id){
+ document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+ $(id).classList.add("active");
+}
+const emotes=[
+ ["👋","Hello"],["😊","Hi"],["🙏","Namaste"],["👋","Wave"],
+ ["💃","Dance"],["👏","Clap"],["😂","Laugh"],["🎉","Cheer"],
+ ["🏆","Victory"],["👍","Nice"],["🤝","Respect"]
+];
+function renderEmotes(){
+ $("emoteList").innerHTML="";
+ emotes.forEach(e=>{
+  const b=document.createElement("button");
+  const label=e[0]+" "+e[1];
+  b.textContent=label;
+  if(saved.selectedEmote===label)b.classList.add("selected");
+  b.onclick=()=>{saved.selectedEmote=label;save();renderEmotes()};
+  $("emoteList").appendChild(b);
+ });
+ $("selectedEmote").textContent=saved.selectedEmote;
+}
+function updateLobby(){
+ $("lobbyCoins").textContent=saved.coins;
+ $("shownName").textContent=saved.name;
+ $("nameInput").value=saved.name;
+ $("nameCards").textContent=saved.nameCards;
+ $("gameCoins").textContent=saved.coins;
+ renderEmotes();
+}
+$("changeNameBtn").onclick=()=>{
+ const name=$("nameInput").value.trim();
+ if(!name){$("nameStatus").textContent="Please enter a name.";return}
+ if(name===saved.name){$("nameStatus").textContent="This is already your name.";return}
+ if(saved.nameCards>0){
+  saved.nameCards--;
+  $("nameStatus").textContent="Name changed! Free card used.";
+ }else if(saved.coins>=1){
+  saved.coins--;
+  $("nameStatus").textContent="Name changed! 1 coin used.";
+ }else{
+  $("nameStatus").textContent="Not enough coins!";
+  return;
+ }
+ saved.name=name;save();updateLobby();
+};
+$("nameInput").addEventListener("keydown",e=>{
+ if(e.key==="Enter")$("changeNameBtn").click();
+});
+
+const guns=[
+ {name:"Pistol",price:0,damage:20},
+ {name:"Shotgun",price:40,damage:20},
+ {name:"High Shotgun",price:80,damage:20},
+ {name:"M7 Rifle",price:100,damage:20},
+ {name:"Scope Rifle",price:150,damage:20},
+ {name:"AWM",price:250,damage:100},
+ {name:"MP40",price:120,damage:20},
+ {name:"SCAR",price:180,damage:20},
+ {name:"M1887",price:200,damage:20},
+ {name:"UMP",price:90,damage:20},
+ {name:"Desert Eagle",price:220,damage:37}
+];
+function renderShop(){
+ $("shopCoins").textContent=saved.coins;
+ $("shopItems").innerHTML="";
+ guns.forEach(g=>{
+  const div=document.createElement("div");
+  div.className="gunItem";
+  const info=document.createElement("span");
+  info.innerHTML="<b>"+g.name+"</b><br><small>Damage: "+g.damage+"</small>";
+  const b=document.createElement("button");
+  if(saved.owned.includes(g.name)){
+   b.textContent=saved.equipped===g.name?"EQUIPPED":"EQUIP";
+   b.onclick=()=>{
+    saved.equipped=g.name;save();renderShop();renderWeapons();
+   };
+  }else{
+   b.textContent="🪙 "+g.price;
+   b.onclick=()=>{
+    if(saved.coins<g.price){alert("Not enough coins!");return}
+    saved.coins-=g.price;
+    saved.owned.push(g.name);
+    saved.equipped=g.name;
+    save();renderShop();updateLobby();renderWeapons();
+   };
+  }
+  div.append(info,b);
+  $("shopItems").appendChild(div);
+ });
+}
+function openShop(){
+ $("shop").style.display="flex";
+ renderShop();
+ if(document.pointerLockElement)document.exitPointerLock();
+}
+function closeShop(){$("shop").style.display="none"}
+$("shopOpen").onclick=openShop;
+$("shopGameBtn").onclick=openShop;
+$("shopClose").onclick=()=>{
+ closeShop();
+ if(playing)requestMouseLock();
+};
+
+let scene,camera,renderer,player,clock;
+let enemies=[],keys={},yaw=0,pitch=0;
+let playing=false,gameEnded=false,score=0,health=100;
+let cameraThird=false,gameLoopStarted=false;
+let mouseAWMCount=0,spaceTimer=null,spaceHeld=false,spaceScoped=false;
+let loadTimer=null;
+
+function makeEnemy(){
+ const group=new THREE.Group();
+ const body=new THREE.Mesh(
+  new THREE.BoxGeometry(.8,1.5,.5),
+  new THREE.MeshStandardMaterial({color:0xc34a4a})
+ );
+ body.position.y=.9;
+ group.add(body);
+ const head=new THREE.Mesh(
+  new THREE.SphereGeometry(.35,12,10),
+  new THREE.MeshStandardMaterial({color:0xe7b18c})
+ );
+ head.position.y=1.9;
+ group.add(head);
+ group.position.set((Math.random()-.5)*18,0,-(8+Math.random()*18));
+ group.userData.hp=100;
+ scene.add(group);
+ enemies.push(group);
+}
+function init3D(){
+ if(!window.THREE)throw new Error("3D library could not load. Check your internet connection.");
+ if(!renderer){
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x91b8d0);
+  scene.fog=new THREE.Fog(0x91b8d0,25,65);
+  camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,100);
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.setSize(innerWidth,innerHeight);
+  $("three").innerHTML="";
+  $("three").appendChild(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xffffff,0x445566,2));
+  const sun=new THREE.DirectionalLight(0xffffff,2);
+  sun.position.set(5,12,5);
+  scene.add(sun);
+
+  const floor=new THREE.Mesh(
+   new THREE.PlaneGeometry(100,100),
+   new THREE.MeshStandardMaterial({color:0x536c54})
+  );
+  floor.rotation.x=-Math.PI/2;
+  floor.position.y=-.05;
+  scene.add(floor);
+
+  const grid=new THREE.GridHelper(100,50,0x263f37,0x425c4c);
+  grid.position.y=.01;
+  scene.add(grid);
+
+  for(let i=0;i<12;i++){
+   const wall=new THREE.Mesh(
+    new THREE.BoxGeometry(2,1.5,2),
+    new THREE.MeshStandardMaterial({color:0x66717b})
+   );
+   wall.position.set((Math.random()-.5)*30,.75,(Math.random()-.5)*30);
+   scene.add(wall);
+  }
+
+  player=new THREE.Group();
+  const body=new THREE.Mesh(
+   new THREE.CylinderGeometry(.35,.4,1.4,12),
+   new THREE.MeshStandardMaterial({color:0x2877d2})
+  );
+  body.position.y=.8;
+  player.add(body);
+
+  const head=new THREE.Mesh(
+   new THREE.SphereGeometry(.28,12,10),
+   new THREE.MeshStandardMaterial({color:0xe6b48e})
+  );
+  head.position.y=1.65;
+  player.add(head);
+  scene.add(player);
+  clock=new THREE.Clock();
+
+  renderer.domElement.addEventListener("click",()=>{
+   if(playing&&!gameEnded&&!document.pointerLockElement){
+    requestMouseLock();
+   }
+  });
+ }
+ if(!gameLoopStarted){
+  gameLoopStarted=true;
+  animate();
+ }
+}
+function requestMouseLock(){
+ if(!renderer||!renderer.domElement)return;
+ if(!playing)return;
+ if(renderer.domElement.requestPointerLock){
+  renderer.domElement.requestPointerLock();
+ }
+}
+document.addEventListener("pointerlockchange",()=>{
+ const locked=document.pointerLockElement===renderer?.domElement;
+ document.body.classList.toggle("pointerLocked",locked);
+ $("lockHint").style.display=locked?"none":(playing?"block":"none");
+});
+document.addEventListener("pointerlockerror",()=>{
+ $("lockHint").style.display="block";
+ $("lockHint").textContent="Mouse lock unavailable. Click the game area again.";
+});
+function renderWeapons(){
+ $("bottomHud").innerHTML="";
+ saved.owned.forEach(name=>{
+  const b=document.createElement("button");
+  b.className="weaponBtn"+(saved.equipped===name?" selected":"");
+  b.textContent=name;
+  b.onclick=()=>{
+   saved.equipped=name;save();renderWeapons();
+  };
+  $("bottomHud").appendChild(b);
+ });
+}
+function showGameLoading(percent,message){
+ $("gameLoading").style.display="flex";
+ $("gameLoadFill").style.width=percent+"%";
+ $("gameLoadPercent").textContent=percent+"%";
+ $("gameLoadMessage").textContent=message;
+ $("gameError").style.display="none";
+ $("retryBtn").style.display="none";
+}
+function startGame(){
+ closeShop();
+ showScreen("game");
+ $("gameLoading").style.display="flex";
+ $("gameLoadTitle").textContent="LOADING GAME...";
+ showGameLoading(5,"Starting game...");
+ $("hud").style.visibility="hidden";
+ let p=5;
+ if(loadTimer)clearInterval(loadTimer);
+ loadTimer=setInterval(()=>{
+  p=Math.min(p+12,88);
+  showGameLoading(p,"Preparing 3D Arena...");
+ },100);
+
+ setTimeout(()=>{
+  try{
+   init3D();
+   showGameLoading(95,"Setting up player...");
+   score=0;health=100;gameEnded=false;playing=true;
+   $("scoreText").textContent=score;
+   $("healthValue").textContent=health;
+   $("healthFill").style.width="100%";
+   $("gameName").textContent=saved.name;
+   player.position.set(0,0,4);
+   yaw=0;pitch=0;cameraThird=false;
+   enemies.forEach(e=>scene.remove(e));
+   enemies=[];
+   for(let i=0;i<5;i++)makeEnemy();
+   renderWeapons();updateLobby();
+
+   // First-person camera: player eye position, looking forward.
+   camera.position.set(player.position.x,player.position.y+1.55,player.position.z);
+   camera.rotation.order="YXZ";
+   camera.rotation.y=yaw;
+   camera.rotation.x=pitch;
+   camera.lookAt(
+    player.position.x-Math.sin(yaw),
+    player.position.y+1.55,
+    player.position.z-Math.cos(yaw)
+   );
+
+   if(loadTimer)clearInterval(loadTimer);
+   showGameLoading(100,"Arena Ready!");
+   setTimeout(()=>{
+    $("gameLoading").style.display="none";
+    $("hud").style.visibility="visible";
+    $("lockHint").style.display="block";
+    // Click game area once to capture the mouse.
+   },350);
+  }catch(err){
+   if(loadTimer)clearInterval(loadTimer);
+   playing=false;
+   $("gameLoadTitle").textContent="GAME COULD NOT START";
+   $("gameLoadMessage").textContent="";
+   $("gameLoadFill").style.width="100%";
+   $("gameLoadPercent").textContent="";
+   $("gameError").style.display="block";
+   $("gameError").textContent="Problem: "+(err.message||"Unknown error")+". Check internet connection and browser WebGL support.";
+   $("retryBtn").style.display="inline-block";
+  }
+ },250);
+}
+$("playBtn").onclick=startGame;
+$("retryBtn").onclick=()=>{
+ playing=false;
+ showScreen("lobby");
+ $("gameLoading").style.display="none";
+ $("hud").style.visibility="visible";
+};
+
+function setHealth(v){
+ health=Math.max(0,v);
+ $("healthValue").textContent=health;
+ $("healthFill").style.width=health+"%";
+ if(health<=0)endMatch();
+}
+function damageValue(){
+ return guns.find(g=>g.name===saved.equipped)?.damage||20;
+}
+function shoot(){
+ if(!playing||gameEnded)return;
+ const ray=new THREE.Raycaster();
+ ray.setFromCamera(new THREE.Vector2(0,0),camera);
+ const targets=[];
+ enemies.forEach(e=>e.children.forEach(c=>targets.push(c)));
+ const hit=ray.intersectObjects(targets,false)[0];
+ if(!hit)return;
+ const enemy=enemies.find(e=>e.children.includes(hit.object));
+ if(!enemy)return;
+ let dmg=damageValue();
+ if(saved.equipped==="Desert Eagle"&&hit.object.position.y>1.5)dmg=237;
+ enemy.userData.hp-=dmg;
+ if(enemy.userData.hp<=0){
+  scene.remove(enemy);
+  enemies=enemies.filter(e=>e!==enemy);
+  score+=100;
+  $("scoreText").textContent=score;
+  saved.bestScore=Math.max(saved.bestScore,score);
+  save();
+  if(score>=500){win();return}
+  makeEnemy();
+ }
+}
+function jump(){
+ if(!player||!playing)return;
+ player.position.y=1.3;
+ setTimeout(()=>{if(player&&playing)player.position.y=0},350);
+}
+function win(){
+ if(gameEnded)return;
+ gameEnded=true;playing=false;
+ const earned=score;
+ saved.coins+=earned;save();
+ if(document.pointerLockElement)document.exitPointerLock();
+ $("finalScore").textContent=score;
+ $("earnedCoins").textContent=earned;
+ $("victoryEmote").textContent=saved.selectedEmote.split(" ")[0];
+ $("victoryText").textContent=saved.selectedEmote;
+ showScreen("victory");
+}
+function endMatch(){
+ if(gameEnded)return;
+ gameEnded=true;playing=false;
+ if(document.pointerLockElement)document.exitPointerLock();
+ $("finalScore").textContent=score;
+ $("earnedCoins").textContent=0;
+ $("victoryEmote").textContent="💫";
+ $("victoryText").textContent="Match Over";
+ showScreen("victory");
+}
+$("backBtn").onclick=()=>{
+ closeShop();playing=false;gameEnded=false;
+ if(document.pointerLockElement)document.exitPointerLock();
+ $("gameLoading").style.display="none";
+ updateLobby();showScreen("lobby");
+};
+
+function animate(){
+ requestAnimationFrame(animate);
+ if(!renderer||!scene)return;
+ const dt=Math.min(clock.getDelta(),.05);
+ if(playing&&player){
+  const forward=(keys.ArrowUp?1:0)-(keys.ArrowDown?1:0);
+  const side=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
+  const speed=6*dt;
+
+  player.position.x+=(-Math.sin(yaw)*forward-Math.cos(yaw)*side)*speed;
+  player.position.z+=(-Math.cos(yaw)*forward+Math.sin(yaw)*side)*speed;
+  player.position.x=Math.max(-22,Math.min(22,player.position.x));
+  player.position.z=Math.max(-22,Math.min(22,player.position.z));
+
+  if(cameraThird){
+   camera.position.set(
+    player.position.x+Math.sin(yaw)*5,
+    player.position.y+3,
+    player.position.z+Math.cos(yaw)*5
+   );
+   camera.lookAt(player.position.x,player.position.y+1,player.position.z);
+  }else{
+   // Real first-person camera follows the player's eye position.
+   camera.position.set(
+    player.position.x,
+    player.position.y+1.55,
+    player.position.z
+   );
+   camera.rotation.order="YXZ";
+   camera.rotation.y=yaw;
+   camera.rotation.x=pitch;
+  }
+
+  enemies.forEach(e=>{
+   e.lookAt(player.position.x,e.position.y,player.position.z);
+   if(e.position.distanceTo(player.position)<1.5){
+    e.userData.touch=(e.userData.touch||0)+dt;
+    if(e.userData.touch>2){
+     setHealth(health-5);
+     e.userData.touch=0;
+    }
+   }
+  });
+ }
+ renderer.render(scene,camera);
+}
+
+// Unlimited mouse movement while pointer is locked.
+// movementX/movementY keep working even when the cursor reaches screen edges.
+document.addEventListener("mousemove",e=>{
+ if(!playing||document.pointerLockElement!==renderer?.domElement)return;
+ yaw-=e.movementX*.0025;
+ pitch-=e.movementY*.0025;
+ pitch=Math.max(-1.45,Math.min(1.45,pitch));
+});
+
+$("three").addEventListener("pointerdown",e=>{
+ if(!playing||e.pointerType==="touch")return;
+ if(document.pointerLockElement===renderer?.domElement){
+  if(saved.equipped==="AWM"){
+   mouseAWMCount++;
+   toggleScope(mouseAWMCount%2===0);
+  }
+  shoot();
+ }
+});
+
+function toggleScope(v){
+ $("scope").style.display=v?"block":"none";
+}
+window.addEventListener("keydown",e=>{
+ if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault();
+ keys[e.key]=true;
+ if(!playing)return;
+ if(e.key==="0"||e.code==="Numpad0")jump();
+ if(e.code==="Space"&&!e.repeat){
+  if(saved.equipped==="AWM"){
+   spaceHeld=true;spaceScoped=false;
+   spaceTimer=setTimeout(()=>{
+    if(spaceHeld){spaceScoped=true;toggleScope(true)}
+   },160);
+  }else shoot();
+ }
+});
+window.addEventListener("keyup",e=>{
+ keys[e.key]=false;
+ if(e.code==="Space"&&spaceHeld){
+  clearTimeout(spaceTimer);
+  if(spaceScoped)toggleScope(false);
+  shoot();
+  spaceHeld=false;
+  spaceScoped=false;
+ }
+});
+document.querySelectorAll("[data-key]").forEach(b=>{
+ const k=b.dataset.key;
+ b.addEventListener("pointerdown",e=>{
+  e.preventDefault();keys[k]=true;
+ });
+ ["pointerup","pointerleave","pointercancel"].forEach(ev=>{
+  b.addEventListener(ev,()=>keys[k]=false);
+ });
+});
+$("mobileShoot").onclick=shoot;
+$("mobileJump").onclick=jump;
+$("cameraBtn").onclick=()=>{
+ cameraThird=!cameraThird;
+ if(!cameraThird)toggleScope(false);
+};
+window.addEventListener("resize",()=>{
+ if(camera&&renderer){
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+ }
+});
+document.addEventListener("visibilitychange",save);
+window.addEventListener("pagehide",save);
+window.addEventListener("beforeunload",save);
+
+let intro=0;
+const introTimer=setInterval(()=>{
+ intro=Math.min(100,intro+5);
+ $("loadFill").style.width=intro+"%";
+ $("loadPercent").textContent=intro+"%";
+ if(intro>=100){
+  clearInterval(introTimer);
+  updateLobby();renderShop();
+  setTimeout(()=>showScreen("lobby"),250);
+ }
+},60);
+</script>
+</body>
+</html>
